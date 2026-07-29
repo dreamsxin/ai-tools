@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qoder-memory-exporter"
+version = "0.1.0"
+description = "Export local Qoder memories into portable Markdown bundles."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "AI Tools" }]
+dependencies = []
+
+[project.scripts]
+qoder-memory-exporter = "qoder_memory_exporter.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

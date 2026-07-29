@@ -5,13 +5,16 @@ __pycache__/
 .ruff_cache/
 .venv/
 venv/
+.env
+.env.local
+*.log
 
 # Exported Codex sessions can contain private prompts, code, paths, and secrets.
 exports/
 projects/*/exports/
+projects/api-key-proxy/config.json
 
 # Local databases and app state should not be committed.
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-

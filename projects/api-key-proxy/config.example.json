@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 15722
+  },
+  "client_auth": {
+    "required": true,
+    "token_env": "AI_TOOLS_PROXY_TOKEN"
+  },
+  "routing": {
+    "strategy": "priority",
+    "max_attempts": 1,
+    "retry_statuses": [
+      502,
+      503,
+      504
+    ],
+    "failure_threshold": 2,
+    "cooldown_seconds": 60
+  },
+  "upstream": {
+    "base_url": "https://api.openai.com/v1",
+    "egress_proxy_env": "AI_TOOLS_EGRESS_PROXY",
+    "timeout_seconds": 600,
+    "max_body_bytes": 67108864
+  },
+  "keys": [
+    {
+      "id": "primary",
+      "secret_env": "OPENAI_API_KEY_PRIMARY",
+      "enabled": true,
+      "priority": 10,
+      "base_url": null,
+      "egress_proxy_env": null
+    },
+    {
+      "id": "secondary",
+      "secret_env": "OPENAI_API_KEY_SECONDARY",
+      "enabled": false,
+      "priority": 20,
+      "base_url": null,
+      "egress_proxy_env": null
+    }
+  ]
+}

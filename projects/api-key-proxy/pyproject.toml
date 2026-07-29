@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-tools-api-key-proxy"
+version = "0.1.0"
+description = "A local OpenAI-compatible gateway with multi-key routing and explicit egress proxy support."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "AI Tools" }]
+dependencies = []
+
+[project.scripts]
+api-key-proxy = "api_key_proxy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
