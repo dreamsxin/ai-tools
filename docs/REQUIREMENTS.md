@@ -4,8 +4,9 @@
 
 本项目是一个本地 AI 工具集，当前核心问题是：不同 AI 编程工具之间的会话、记忆和项目上下文无法稳定迁移。用户换账号、换模型、换工具或换机器时，历史决策、项目约束、路径、命令和任务经验容易丢失。
 
-当前已落地两个方向：
+当前已落地以下项目：
 
+- `ai-context-hub`：统一搜索、审阅和整理 Codex、Qoder 与仓库文档中的项目上下文
 - `codex-memory-exporter`：导出 Codex 本地会话历史
 - `qoder-memory-exporter`：导出 Qoder 已提炼的长期记忆
 - `api-key-proxy`：集中管理授权 API Key 引用，为 Codex/OpenAI 兼容客户端提供本地转发和可配置网络出口
@@ -57,6 +58,10 @@
 
 用户在本地工作台中搜索 Codex 会话，勾选需要保留的用户/助手对话轮次，查看字符与 token 估算，再导出可复制的原文或确定性精简 bundle。
 
+8. 跨工具项目上下文检索
+
+用户按 Git 项目聚合 Codex 对话、Qoder memories 和仓库文档，搜索历史决策、命令、路径和任务经验，查看原始证据后生成有预算的统一上下文包。
+
 ## Functional Requirements
 
 ### Shared Requirements
@@ -69,6 +74,20 @@
 - 支持按项目、类别、范围或数量进行筛选
 - 输出格式必须能直接复制粘贴给模型
 - `manifest.json` 必须保留结构化索引，方便后续搜索和二次处理
+
+### AI Context Hub Requirements
+
+- 提供统一 Context Item schema，至少记录稳定 ID、来源类型、来源引用、原始路径、项目、标题、正文、更新时间和 metadata
+- 只读扫描 Codex user/assistant 可见轮次、Qoder memories 和显式仓库的上下文 Markdown
+- 使用 Git 根目录、remote、cwd、路径别名和 Qoder project slug 进行可解释的项目关联
+- 无法可靠关联的数据保留为独立项目，不使用模型自动猜测
+- 使用本地 SQLite FTS5 索引，支持关键词、项目和来源组合过滤
+- 提供 CLI 与 loopback Web 工作台，共享同一搜索、详情和导出实现
+- 支持逐条选择，并在页面刷新后恢复仍然存在的选择项
+- 支持明确的 Token 预算；超出预算时确定性截断或省略，并写入 manifest
+- 固定优先输出 Qoder memories、仓库文档、Codex turns
+- 输出 `context_bundle.md`、`PROJECT_CONTEXT.md` 和带 schema version 的 `manifest.json`
+- 每个输出条目必须包含 Context ID 和 source ref，模型总结未来只能作为可选的派生层
 
 ### Codex Exporter Requirements
 
@@ -128,6 +147,8 @@
 - 测试覆盖核心解析、脱敏、输出 manifest 和路径派生
 - 文档需要明确哪些数据会被读取，哪些不会被读取
 - Curator 前端不得依赖 CDN、远程字体或远程 API，正文只在用户打开对应会话时返回
+- Context Hub 前端不得依赖 CDN、远程字体或远程 API，正文只在用户打开详情时返回
+- Context Hub 索引刷新应增量更新变化条目；后续应按源文件 mtime/hash 避免重复解析大型 rollout
 - 转发流式响应时不能因代理层缓冲导致 Codex 长时间无首字节
 - 网关日志不能包含请求正文、Authorization、API Key 或完整代理认证 URL
 
@@ -141,6 +162,7 @@
 - `--no-redact` 必须被文档标注为可信环境选项
 - 导出包应被视为敏感文件，默认位于 ignored 的 `exports/`
 - Curator 必须发送禁止缓存、禁止嵌入与限制资源来源的响应头，并拒绝非 loopback 监听和跨源导出请求
+- Context Hub 必须在脱敏后写入本地索引，并对 POST 接口执行同源、类型和体积校验
 - 本地网关不得用于规避账号封禁、地域限制、服务端配额或速率限制
 - 自动故障切换只处理网络错误和显式允许的 `5xx`
 - 出口代理不能指回网关自身监听地址，防止递归请求
@@ -171,12 +193,13 @@
 - 配置文件和状态接口不暴露密钥值
 - 用户能逐轮选择 Codex 对话，并确认导出 bundle 不含未选轮次
 - 确定性精简模式不保留同轮中间助手进度消息，并明确标识截断内容
+- 用户能跨 Codex、Qoder 和仓库文档搜索同一项目，且每个导出条目可追溯到原始来源
+- Context Hub 的 Token 预算、实际估算、截断和省略数量在 manifest 中一致
 
 ## Open Questions
 
-- 是否需要一个统一 CLI，例如 `ai-tools export codex` 和 `ai-tools export qoder`
-- 是否需要把 Codex/Qoder 输出合并成单个跨工具 bundle
-- 是否需要按项目路径反查 Codex 会话与 Qoder memories 的关联
+- 是否把 exporter 子命令最终整合进 Context Hub CLI
+- 项目别名规则应只保存在用户目录，还是允许仓库提供可提交的映射文件
 - 是否需要可选模型摘要接口，进一步提炼决策、命令和待办
 - 是否需要保存和恢复 Curator 的多套选择方案
 - 是否需要为 API Key Proxy 增加 Windows Credential Manager/DPAPI 密钥存储

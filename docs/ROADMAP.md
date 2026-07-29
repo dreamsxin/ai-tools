@@ -8,6 +8,11 @@
 
 ### Done
 
+- 建立 `ai-context-hub` 跨工具上下文工作台 MVP
+- 支持把 Codex turns、Qoder memories 与仓库文档归一到统一 Context Item schema
+- 支持通过 Git 根目录、remote、路径别名和 Qoder project slug 聚合项目
+- 支持 SQLite FTS5 全文搜索、来源/项目过滤和本地详情查看
+- 支持逐条勾选并按 Token 预算输出 `context_bundle.md`、`PROJECT_CONTEXT.md` 和 manifest
 - 建立 `codex-memory-exporter`
 - Codex 支持扫描 active 和 archived JSONL 会话
 - Codex 支持生成 Markdown bundle、index、manifest 和单会话文件
@@ -34,6 +39,7 @@
 - Qoder 导出 bundle 约 199 KB，适合直接复制粘贴
 - Codex 和 Qoder 单元测试均通过
 - API Key Proxy 通过配置、路由、认证替换、5xx 切换、流式响应和出口代理测试
+- Context Hub 本机真实索引验证 5,169 条上下文、61 个项目
 
 ## Parallel Track: Local API Gateway
 
@@ -76,23 +82,30 @@ Acceptance:
 - manifest 引用校验可作为测试或命令运行
 - 默认导出不会包含 ignored 之外的敏感缓存
 
-## Milestone 2: Cross-Tool Context Bundle
+## Milestone 2: AI Context Hub
 
-目标：把 Codex 会话和 Qoder memories 聚合成统一上下文包。
+目标：把 Codex 会话、Qoder memories 和仓库文档聚合成可搜索、可筛选、可追溯的项目上下文工作台。
 
 Tasks:
 
-- 设计统一 manifest schema
-- 增加顶层聚合命令或新子项目 `context-bundle-builder`
-- 支持按项目 slug、cwd、关键词关联 Codex 和 Qoder 数据
-- 输出统一 `copy_paste_bundle.md`
-- 输出 `PROJECT_CONTEXT.md`，方便放进项目仓库
+- [Done] 设计统一 Context Item 与 manifest schema
+- [Done] 建立独立子项目 `ai-context-hub`
+- [Done] 支持按 Git root、remote、cwd、路径别名和 Qoder project slug 关联数据
+- [Done] 增加 SQLite FTS5 跨来源搜索
+- [Done] 增加本地工作台、逐条选择和 Token 预算
+- [Done] 输出 `context_bundle.md`、`PROJECT_CONTEXT.md` 和 manifest
+- 增加文件级 mtime/hash 缓存，跳过未变化 rollout
+- 增加可编辑、可持久化的项目别名
+- 增加命名选择方案和最近导出列表
+- 增加分卷输出与 paste order
 
 Acceptance:
 
 - 用户可以一次生成某个项目的跨工具上下文
 - Qoder memories 优先展示，Codex 原始会话作为补充历史
 - 输出能明确标注数据来源和更新时间
+- 刷新索引不重复写入未变化条目
+- 项目误关联可以人工修正并稳定复现
 
 ## Milestone 3: Compression And Summaries
 

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>AI Context Hub</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div>
+          <h1>AI Context Hub</h1>
+          <p id="index-status">正在读取本地索引</p>
+        </div>
+      </div>
+      <button id="refresh-index" class="icon-command" type="button" title="刷新索引">
+        <span class="command-icon" aria-hidden="true">↻</span>
+        <span>刷新索引</span>
+      </button>
+    </header>
+
+    <nav class="mobile-tabs" aria-label="工作台视图">
+      <button class="mobile-tab" data-pane="projects" type="button">项目</button>
+      <button class="mobile-tab is-active" data-pane="results" type="button">搜索</button>
+      <button class="mobile-tab" data-pane="bundle" type="button">上下文包</button>
+    </nav>
+
+    <main id="workspace" class="workspace" data-mobile-pane="results">
+      <aside class="pane projects-pane">
+        <div class="pane-heading">
+          <div>
+            <span class="section-label">PROJECTS</span>
+            <h2>项目范围</h2>
+          </div>
+          <span id="project-count" class="count">0</span>
+        </div>
+        <div id="project-list" class="project-list" aria-live="polite"></div>
+
+        <fieldset class="source-filter">
+          <legend>来源</legend>
+          <label>
+            <input type="checkbox" value="qoder" checked>
+            <span class="source-dot is-qoder"></span>
+            <span>Qoder memories</span>
+            <output id="qoder-count">0</output>
+          </label>
+          <label>
+            <input type="checkbox" value="document" checked>
+            <span class="source-dot is-document"></span>
+            <span>仓库文档</span>
+            <output id="document-count">0</output>
+          </label>
+          <label>
+            <input type="checkbox" value="codex" checked>
+            <span class="source-dot is-codex"></span>
+            <span>Codex turns</span>
+            <output id="codex-count">0</output>
+          </label>
+        </fieldset>
+      </aside>
+
+      <section class="pane results-pane">
+        <div class="search-toolbar">
+          <label class="search-field">
+            <span aria-hidden="true">⌕</span>
+            <span class="sr-only">搜索上下文</span>
+            <input id="search-input" type="search" autocomplete="off" placeholder="搜索决策、命令、路径或任务">
+          </label>
+          <label class="limit-control">
+            <span>结果</span>
+            <select id="result-limit">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+            </select>
+          </label>
+        </div>
+        <div class="results-summary">
+          <div>
+            <strong id="result-heading">最近上下文</strong>
+            <span id="active-project-label">全部项目</span>
+          </div>
+          <label class="select-control">
+            <input id="select-visible" type="checkbox">
+            <span>选择当前结果</span>
+          </label>
+        </div>
+        <div id="result-list" class="result-list" aria-live="polite">
+          <div class="loading-row">正在加载索引</div>
+        </div>
+      </section>
+
+      <aside class="pane bundle-pane">
+        <div class="pane-heading">
+          <div>
+            <span class="section-label">BUNDLE</span>
+            <h2>上下文包</h2>
+          </div>
+          <span id="selected-count" class="count">0</span>
+        </div>
+
+        <div class="bundle-metrics">
+          <div><strong id="selected-tokens">0</strong><span>预计 tokens</span></div>
+          <div><strong id="selected-projects">0</strong><span>涉及项目</span></div>
+        </div>
+
+        <div id="selected-list" class="selected-list">
+          <div class="empty-selection">尚未选择上下文</div>
+        </div>
+
+        <fieldset class="budget-section">
+          <legend>Token 预算</legend>
+          <div class="segmented-control">
+            <label><input type="radio" name="budget" value="20000" checked><span>20K</span></label>
+            <label><input type="radio" name="budget" value="50000"><span>50K</span></label>
+            <label><input type="radio" name="budget" value="100000"><span>100K</span></label>
+          </div>
+          <div class="budget-meter"><span id="budget-fill"></span></div>
+          <div id="budget-label" class="budget-label">0 / 20K</div>
+        </fieldset>
+
+        <button id="export-bundle" class="primary-action" type="button" disabled>
+          <span>生成上下文包</span>
+          <span aria-hidden="true">→</span>
+        </button>
+        <div id="export-result" class="export-result" hidden></div>
+      </aside>
+    </main>
+
+    <dialog id="detail-dialog" class="detail-dialog">
+      <div class="dialog-header">
+        <div>
+          <span id="detail-source" class="source-label"></span>
+          <h2 id="detail-title"></h2>
+        </div>
+        <button id="close-detail" class="close-button" type="button" title="关闭" aria-label="关闭">×</button>
+      </div>
+      <div id="detail-meta" class="detail-meta"></div>
+      <pre id="detail-body" class="detail-body"></pre>
+      <div class="dialog-actions">
+        <button id="detail-select" class="primary-action compact" type="button">加入上下文包</button>
+      </div>
+    </dialog>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
