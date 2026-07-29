@@ -1,0 +1,35 @@
+{
+  "name": "codex-session-curator",
+  "version": "0.1.0",
+  "description": "Select Codex conversation turns and export a compact, portable context bundle from a local workbench.",
+  "author": {
+    "name": "AI Tools"
+  },
+  "repository": "https://github.com/dreamsxin/ai-tools",
+  "keywords": [
+    "codex",
+    "session",
+    "context",
+    "export",
+    "compression"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Codex Session Curator",
+    "shortDescription": "Select and compact Codex conversation turns",
+    "longDescription": "Open a private local workbench to search Codex tasks, select exact user and assistant turns, estimate context size, and export a verbatim or deterministic compact Markdown handoff bundle.",
+    "developerName": "AI Tools",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Open the Codex session curator and let me choose the context to export",
+      "Prepare a compact handoff bundle from selected Codex conversations"
+    ],
+    "brandColor": "#087F5B",
+    "screenshots": []
+  }
+}

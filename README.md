@@ -6,7 +6,7 @@
 
 | Project | Purpose |
 | --- | --- |
-| `projects/codex-memory-exporter` | Export local Codex sessions into portable, copy-paste friendly memory bundles. |
+| `projects/codex-memory-exporter` | Export or manually curate local Codex sessions into portable, copy-paste friendly context bundles. |
 | `projects/qoder-memory-exporter` | Export local Qoder memories into portable, copy-paste friendly memory bundles. |
 | `projects/api-key-proxy` | Manage authorized API key references and forward OpenAI-compatible traffic through an optional HTTP egress proxy. |
 
@@ -25,7 +25,10 @@ python -m unittest discover -s tests
 $env:PYTHONPATH = "src"
 python -m codex_memory_exporter inspect
 python -m codex_memory_exporter export --output D:\work\ai-tools\exports\codex-memory
+python -m codex_memory_exporter curate --output D:\work\ai-tools\exports
 ```
+
+`curate` 会启动仅监听本机的三栏工作台，可搜索会话、逐轮勾选用户与助手对话、预估上下文体积，并导出原文或确定性精简包。仓库同时提供 `plugins/codex-session-curator` 作为 Codex 插件入口。
 
 Qoder memories:
 

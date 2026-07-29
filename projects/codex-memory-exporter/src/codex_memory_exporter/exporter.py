@@ -42,6 +42,7 @@ class Message:
     role: str
     text: str
     timestamp: str | None = None
+    id: str = ""
 
 
 @dataclass(slots=True)
@@ -279,7 +280,7 @@ def parse_rollout(
     parse_errors = 0
 
     with path.open("r", encoding="utf-8", errors="replace") as handle:
-        for line in handle:
+        for line_number, line in enumerate(handle, start=1):
             try:
                 event = json.loads(line)
             except json.JSONDecodeError:
@@ -310,15 +311,30 @@ def parse_rollout(
                 text = extract_text(payload.get("content"))
                 text = finalize_text(text, options.redact)
                 if text:
-                    messages.append(Message(role=role, text=text, timestamp=normalize_timestamp(event.get("timestamp"))))
+                    messages.append(
+                        Message(
+                            role=role,
+                            text=text,
+                            timestamp=normalize_timestamp(event.get("timestamp")),
+                            id=f"message-{line_number}",
+                        )
+                    )
             elif options.include_tools and item_type in {"function_call", "function_call_output"}:
                 text = render_tool_payload(payload, options.max_tool_chars)
                 text = finalize_text(text, options.redact)
                 if text:
-                    messages.append(Message(role="tool", text=text, timestamp=normalize_timestamp(event.get("timestamp"))))
+                    messages.append(
+                        Message(
+                            role="tool",
+                            text=text,
+                            timestamp=normalize_timestamp(event.get("timestamp")),
+                            id=f"message-{line_number}",
+                        )
+                    )
 
     indexed = session_index.get(session_id, {})
     title = first_non_empty(indexed.get("thread_name"), title, session_id)
+    title = finalize_text(str(title), options.redact)
     updated_at = normalize_timestamp(indexed.get("updated_at")) or updated_at
     if not created_at:
         created_at = normalize_timestamp_from_filename(path) or epoch_to_iso(path.stat().st_mtime)
@@ -327,7 +343,7 @@ def parse_rollout(
 
     return SessionRecord(
         id=session_id,
-        title=str(title),
+        title=title,
         source_path=str(path),
         source_kind=source_kind,
         created_at=created_at,

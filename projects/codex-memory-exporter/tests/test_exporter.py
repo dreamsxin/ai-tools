@@ -44,9 +44,17 @@ class ExporterTests(unittest.TestCase):
                 {"type": "response_item", "payload": {"type": "function_call", "name": "shell", "arguments": "{}"}},
             ]
             path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
-            record = parse_rollout(path, "active", {}, {}, ExportOptions())
+            record = parse_rollout(
+                path,
+                "active",
+                {"title": "Secret sk-abc123456789012345678901234567890"},
+                {},
+                ExportOptions(),
+            )
             self.assertEqual(record.id, "019fab91-7726-7580-90f1-29e2f0af49f8")
+            self.assertEqual(record.title, "Secret sk-<REDACTED>")
             self.assertEqual([msg.role for msg in record.messages], ["user", "assistant"])
+            self.assertEqual([msg.id for msg in record.messages], ["message-3", "message-4"])
             self.assertEqual(record.message_count, 2)
 
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex Session Curator"
+  short_description: "Select and compress Codex session turns"
+  default_prompt: "Use $codex-session-curator to open the local Codex session selector and export a curated context bundle."

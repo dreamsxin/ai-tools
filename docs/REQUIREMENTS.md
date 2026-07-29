@@ -53,6 +53,10 @@
 
 用户让 Codex 请求本地 loopback 地址，由本地网关选择已授权的上游 Key、替换入站令牌、透传流式响应，并按配置使用企业或个人 HTTP 出口代理。
 
+7. 人工筛选 Codex 上下文
+
+用户在本地工作台中搜索 Codex 会话，勾选需要保留的用户/助手对话轮次，查看字符与 token 估算，再导出可复制的原文或确定性精简 bundle。
+
 ## Functional Requirements
 
 ### Shared Requirements
@@ -76,6 +80,19 @@
 - 默认跳过开发者指令、推理轨迹、工具调用参数和工具输出
 - 支持 `--include-tools`、`--include-internals`、`--include-raw` 作为显式高级选项
 - 不默认写入 Codex 内部状态
+
+### Codex Curator Requirements
+
+- 提供 `curate` 命令启动本地工作台，仅允许监听 loopback 地址
+- 支持按标题、工作目录、会话 ID 搜索，并按活动/归档范围筛选
+- 支持会话级全选、当前结果全选、单轮勾选和当前会话反选
+- 页面按需读取单会话正文，初始列表只返回元数据、大小和稳定轮次 ID
+- 实时显示已选会话数、轮次数、字符数和近似 token 数
+- 原文模式只输出已选的可见消息
+- 确定性精简模式移除已知环境上下文块，只保留每轮最后一条助手回复，并支持助手消息长度上限
+- 每次导出创建独立目录，生成 `curated_bundle.md`、`selection.json` 和 `manifest.json`
+- `selection.json` 必须记录源会话、源路径和稳定轮次 ID，便于审计与复现
+- 提供仓库内 Codex 插件 skill 来启动工作台，但不声称修改或拦截 Codex 内置压缩 UI
 
 ### Qoder Exporter Requirements
 
@@ -110,6 +127,7 @@
 - 对未知或损坏文件要跳过并记录，不应整体崩溃
 - 测试覆盖核心解析、脱敏、输出 manifest 和路径派生
 - 文档需要明确哪些数据会被读取，哪些不会被读取
+- Curator 前端不得依赖 CDN、远程字体或远程 API，正文只在用户打开对应会话时返回
 - 转发流式响应时不能因代理层缓冲导致 Codex 长时间无首字节
 - 网关日志不能包含请求正文、Authorization、API Key 或完整代理认证 URL
 
@@ -122,6 +140,7 @@
 - 不写入 Codex、Qoder 或其他工具的内部数据库
 - `--no-redact` 必须被文档标注为可信环境选项
 - 导出包应被视为敏感文件，默认位于 ignored 的 `exports/`
+- Curator 必须发送禁止缓存、禁止嵌入与限制资源来源的响应头，并拒绝非 loopback 监听和跨源导出请求
 - 本地网关不得用于规避账号封禁、地域限制、服务端配额或速率限制
 - 自动故障切换只处理网络错误和显式允许的 `5xx`
 - 出口代理不能指回网关自身监听地址，防止递归请求
@@ -150,13 +169,15 @@
 - 本地网关能完成真实 HTTP 往返、替换入站令牌、轮询 Key 并透传 SSE
 - `401`、`403`、`429` 不触发自动 Key 切换
 - 配置文件和状态接口不暴露密钥值
+- 用户能逐轮选择 Codex 对话，并确认导出 bundle 不含未选轮次
+- 确定性精简模式不保留同轮中间助手进度消息，并明确标识截断内容
 
 ## Open Questions
 
 - 是否需要一个统一 CLI，例如 `ai-tools export codex` 和 `ai-tools export qoder`
 - 是否需要把 Codex/Qoder 输出合并成单个跨工具 bundle
 - 是否需要按项目路径反查 Codex 会话与 Qoder memories 的关联
-- 是否需要摘要功能，进一步压缩大体量 Codex 会话
-- 是否需要 HTML/本地 Web UI 来勾选项目、类别和会话
+- 是否需要可选模型摘要接口，进一步提炼决策、命令和待办
+- 是否需要保存和恢复 Curator 的多套选择方案
 - 是否需要为 API Key Proxy 增加 Windows Credential Manager/DPAPI 密钥存储
 - 是否需要配置热重载、SOCKS5 出口和持久化用量统计

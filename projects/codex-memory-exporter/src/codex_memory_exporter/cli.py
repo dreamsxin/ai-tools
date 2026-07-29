@@ -79,6 +79,51 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Export at most N sessions. Useful for testing the pipeline.",
     )
+
+    curate_parser = subcommands.add_parser(
+        "curate",
+        help="Open a local workbench for selecting turns and exporting a compact context bundle.",
+    )
+    curate_parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Parent directory for curated exports. Defaults to ./exports.",
+    )
+    curate_parser.add_argument(
+        "--scope",
+        choices=["all", "active", "archived"],
+        default="all",
+        help="Which rollout directories to show.",
+    )
+    curate_parser.add_argument(
+        "--host",
+        choices=["127.0.0.1", "localhost"],
+        default="127.0.0.1",
+        help="Loopback host for the local workbench.",
+    )
+    curate_parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Local port. Zero selects an available port automatically.",
+    )
+    curate_parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Print the workbench URL without opening a browser.",
+    )
+    curate_parser.add_argument(
+        "--no-redact",
+        action="store_true",
+        help="Disable default secret redaction for the workbench and its exports.",
+    )
+    curate_parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Load at most N most recently updated unique sessions.",
+    )
     return parser
 
 
@@ -95,6 +140,27 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Archived JSONL files: {report['archived_count']}")
         print(f"State DB threads: {report['state_thread_count']}")
         print(f"Memory rows: {report['memory_row_count']}")
+        return 0
+
+    if args.command == "curate":
+        from .curator import default_curator_output_root, load_curator_catalog
+        from .curator_server import serve_curator
+
+        print("Loading Codex sessions...", flush=True)
+        catalog = load_curator_catalog(
+            codex_home=args.codex_home,
+            scope=args.scope,
+            limit=args.limit,
+            redact=not args.no_redact,
+        )
+        print(f"Loaded {len(catalog.records)} sessions", flush=True)
+        serve_curator(
+            catalog,
+            output_root=args.output or default_curator_output_root(),
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_open,
+        )
         return 0
 
     options = ExportOptions(

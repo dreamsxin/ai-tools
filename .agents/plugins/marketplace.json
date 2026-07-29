@@ -1,0 +1,20 @@
+{
+  "name": "ai-tools-local",
+  "interface": {
+    "displayName": "AI Tools Local"
+  },
+  "plugins": [
+    {
+      "name": "codex-session-curator",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex-session-curator"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

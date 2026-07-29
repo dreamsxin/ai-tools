@@ -23,6 +23,9 @@
 - 支持 OpenAI 兼容路径与 HTTP/SSE 透传
 - 支持全局或单 Key HTTP 出口代理
 - 默认关闭自动重试，且禁止对 `401`、`403`、`429` 自动切换
+- Codex Curator 支持搜索会话、逐轮勾选、上下文体积预估和独立导出
+- Codex Curator 支持原文与无模型依赖的确定性精简模式
+- 提供 `codex-session-curator` 本地 Codex 插件和 marketplace 入口
 
 ### Known Local Validation
 
@@ -97,7 +100,8 @@ Acceptance:
 
 Tasks:
 
-- 增加无模型依赖的基础压缩模式，例如只保留用户消息和最终答复
+- [Done] 增加无模型依赖的基础压缩模式，例如只保留用户消息和最终答复
+- [Done] 支持按会话和对话轮次手工选择压缩输入
 - 增加会话级摘要接口，预留给未来模型调用
 - 生成 `DECISIONS.md`、`COMMANDS.md`、`TODO.md`
 - 支持按 token/字符预算切分 bundle
@@ -106,7 +110,7 @@ Tasks:
 Acceptance:
 
 - 大型 Codex bundle 能被拆成可粘贴分卷
-- 用户可以选择完整模式或摘要模式
+- 用户可以选择原文模式或确定性精简模式
 - 摘要输出保留路径、命令、决策和未完成事项
 
 ## Milestone 4: Optional Transcript Audit
@@ -133,16 +137,18 @@ Acceptance:
 
 Tasks:
 
-- 增加本地 HTML 报告
-- 展示项目、类别、会话数量、大小和更新时间
-- 支持勾选项目和类别后生成命令
-- 支持打开导出的 bundle 和 manifest
+- [Done] 增加仅监听本机的 Codex Curator 工作台
+- [Done] 展示会话数量、大小、更新时间和近似 token 数
+- [Done] 支持勾选会话与轮次并直接生成 bundle
+- [Done] 增加 Codex 插件 skill 启动入口
+- 支持按项目聚合会话并保存、恢复选择方案
+- 支持在页面内打开导出的 bundle 和 manifest
 
 Acceptance:
 
 - 用户无需记命令即可找到要导出的上下文
-- HTML 报告不依赖远程服务
-- 不在浏览器页面中暴露未脱敏原文，除非用户打开导出文件
+- HTML 工作台不依赖远程服务
+- 会话正文按需读取，并在进入页面前使用默认脱敏规则处理
 
 ## Explicit Non-Roadmap
 

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-memory-exporter"
-version = "0.1.0"
-description = "Export local Codex sessions into portable Markdown memory bundles."
+version = "0.2.0"
+description = "Export and curate local Codex sessions into portable Markdown context bundles."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "AI Tools" }]
@@ -17,3 +17,5 @@ codex-memory-exporter = "codex_memory_exporter.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+codex_memory_exporter = ["web/*.html", "web/*.css", "web/*.js"]
