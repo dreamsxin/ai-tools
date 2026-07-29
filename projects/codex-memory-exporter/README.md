@@ -1,89 +1,85 @@
-# Codex Memory Exporter
+# Codex Session Curator & Memory Exporter
 
-把本机 Codex 会话导出成可迁移的 Markdown 包，或在本地工作台里手工勾选会话与对话轮次后生成精简上下文。目标是：换账号、换机器或换模型时，可以把导出的 bundle 直接粘贴给新模型，快速恢复项目背景和历史决策。
+把散落在本机 Codex 里的项目背景、关键决策和未完成事项，整理成新账号、新 task 和其他模型都能直接使用的上下文包。
 
-## What It Exports
+<p align="center">
+  <img src="../../docs/images/codex-session-curator/workbench-overview.png" alt="Codex Session Curator 桌面工作台总览" width="100%">
+</p>
 
-- Codex 本地会话：默认扫描 `%USERPROFILE%\.codex\sessions` 和 `%USERPROFILE%\.codex\archived_sessions`
-- 会话索引：读取 `%USERPROFILE%\.codex\state_5.sqlite` 和 `session_index.jsonl` 中的标题、路径、时间、工作目录等元数据
-- 显式记忆库：读取 `%USERPROFILE%\.codex\memories_1.sqlite` 的 `stage1_outputs` 表，如果为空会在导出包里注明
-- 复制粘贴入口：生成 `copy_paste_bundle.md`、`index.md`、`manifest.json` 和 `sessions/*.md`
-- 人工筛选入口：本地 Web 工作台按会话和用户/助手轮次勾选，生成 `curated_bundle.md`、`selection.json` 和 `manifest.json`
+无需上传数据库，也无需修改 Codex 内部状态。工具直接读取本地 rollout，在浏览器中按会话和对话轮次选择内容，最后生成 Markdown 与可审计的 JSON 清单。
 
-## Safety Defaults
+## Quick Start
 
-默认模式只导出 `user` 与 `assistant` 消息，不导出 `developer`、系统指令、推理轨迹、工具调用参数或工具输出。导出文本会按常见格式脱敏 API key、token、JWT、AWS key、PEM 私钥等内容。
-
-如果你需要审计或备份完整原始事件流，可以加：
-
-```powershell
-python -m codex_memory_exporter export --include-raw
-```
-
-原始 `.jsonl` 可能包含内部指令、工具输出、本地路径、终端输出、代码片段和密钥，请只保存在可信位置。
-
-## Usage
-
-在子项目目录运行：
+需要 Python 3.11+。在子项目目录运行：
 
 ```powershell
 cd D:\work\ai-tools\projects\codex-memory-exporter
 $env:PYTHONPATH = "src"
-python -m codex_memory_exporter inspect
-python -m codex_memory_exporter export --output D:\work\ai-tools\exports\codex-memory
-python -m codex_memory_exporter curate --output D:\work\ai-tools\exports
+python -m codex_memory_exporter curate
 ```
 
-### Curator Workbench
+命令会打开仅监听 `127.0.0.1` 的本地工作台。选择轮次、确认体积和模式后，点击“导出上下文包”。
 
-`curate` 解析并脱敏本地 rollout，然后在随机可用端口启动仅监听 `127.0.0.1` 的工作台。页面不会连接远程服务，也不会写入 Codex 的 SQLite、索引或 JSONL。
+## Why Curate
 
-工作台提供两种导出模式：
+完整历史通常包含大量环境信息、过程播报和已经失效的尝试。Curator 把迁移过程拆成三个可控动作：
 
-- `原文`：保留每个已选轮次中的全部可见用户/助手消息
-- `精简`：移除已知环境上下文块，保留用户消息，只保留该轮最后一条助手回复，并按配置截断过长助手消息
+1. **找到上下文**：按标题、项目路径、task ID 和活动/归档状态筛选会话。
+2. **只保留有用轮次**：逐轮勾选，随时查看字符数和近似 token 数。
+3. **生成可交接结果**：输出带 handoff prompt 的 Markdown、选择记录和结构化 manifest。
+
+## Workbench
+
+### 精确选择与体积预估
+
+勾选状态、字符数、近似 token 数和处理模式始终在同一屏完成。精简模式会保留用户消息与每轮最后一条助手回复，并清理已知环境上下文块。
+
+![选择轮次并切换精简模式](../../docs/images/codex-session-curator/curated-selection.png)
+
+### 移动端也可复查
+
+窄屏下通过“会话 / 对话 / 导出”切换工作区，适合在提交上下文前快速复查选择结果。
+
+<p align="center">
+  <img src="../../docs/images/codex-session-curator/mobile-turns.png" alt="Codex Session Curator 移动端轮次选择" width="390">
+</p>
+
+> README 截图使用合成会话数据，不包含真实 Codex 历史、项目路径或账号信息。
+
+## Capabilities
+
+| Capability | Behavior |
+| --- | --- |
+| Local discovery | 自动定位 `CODEX_HOME` 或 `~/.codex`，扫描活动与归档 rollout。 |
+| Metadata | 读取 `state_5.sqlite` 和 `session_index.jsonl` 中的标题、时间、项目路径与模型信息。 |
+| Turn selection | 会话全选、当前结果全选、单轮勾选和当前会话反选。 |
+| Context budget | 实时显示会话数、轮次数、字符数和近似 token 数。 |
+| Verbatim export | 只输出已选轮次中的可见用户/助手消息。 |
+| Compact export | 移除已知环境块，只保留每轮最后一条助手回复，并支持长度上限。 |
+| Audit trail | 生成 `selection.json`，记录源会话、源路径和稳定轮次 ID。 |
+| Batch export | 仍支持将全部会话导出为 index、单会话 Markdown 和 copy-paste bundle。 |
+
+## Export Modes
+
+| Mode | Best for | What is kept |
+| --- | --- | --- |
+| 原文 | 精确交接、审计、保留完整答复 | 已选轮次中的全部可见用户/助手消息。 |
+| 精简 | 控制上下文长度、跨模型迁移 | 用户消息、每轮最终助手回复、明确的截断标记。 |
 
 精简模式是可重复的规则处理，不是 AI 摘要。它不会自动提炼决策或待办，也不会修改当前 Codex task 的上下文。
 
-常用启动选项：
+## Output
 
-```powershell
-# 只加载最近 50 个 rollout，不自动打开系统浏览器
-python -m codex_memory_exporter curate --limit 50 --no-open
+工作台每次导出创建独立目录，避免覆盖已有结果：
 
-# 只显示归档会话并固定本地端口
-python -m codex_memory_exporter curate --scope archived --port 15831
-
-# 关闭脱敏，仅在完全可信环境使用
-python -m codex_memory_exporter curate --no-redact
+```text
+exports/codex-curated-20260729-083000/
+  curated_bundle.md   # 可直接粘贴给新模型
+  selection.json      # 可审计的会话与轮次选择
+  manifest.json       # 数量、体积、模式与文件索引
 ```
 
-常用选项：
-
-```powershell
-# 只看会话数量和来源，不读取正文
-python -m codex_memory_exporter inspect
-
-# 导出所有会话，生成 Markdown 包
-python -m codex_memory_exporter export --output D:\work\ai-tools\exports\codex-memory
-
-# 只导出活动 sessions 目录
-python -m codex_memory_exporter export --scope active
-
-# 只导出归档 archived_sessions 目录
-python -m codex_memory_exporter export --scope archived
-
-# 包含工具调用摘要，工具输出会按长度截断
-python -m codex_memory_exporter export --include-tools
-
-# 包含原始 jsonl 备份
-python -m codex_memory_exporter export --include-raw
-
-# 关闭脱敏，仅在完全可信环境使用
-python -m codex_memory_exporter export --no-redact
-```
-
-## Output Layout
+批量导出会生成：
 
 ```text
 exports/codex-memory/
@@ -92,40 +88,64 @@ exports/codex-memory/
   manifest.json
   memories.md
   sessions/
-    2026-07-29_019fab91.md
+    2026-07-29_active_<session-id>.md
   raw/
     ... only when --include-raw is used
 ```
 
-`copy_paste_bundle.md` 是最适合直接喂给新模型的文件。文件很大时，可以先粘贴开头的 “Import Prompt” 和相关会话章节。
+## CLI Reference
 
-工作台每次导出创建独立目录，避免覆盖前一次结果：
+```powershell
+# 只统计数量和来源，不输出正文
+python -m codex_memory_exporter inspect
 
-```text
-exports/codex-curated-20260729-083000/
-  curated_bundle.md
-  selection.json
-  manifest.json
+# 打开工作台，只加载最近 50 个唯一会话
+python -m codex_memory_exporter curate --limit 50
+
+# 固定本地端口，不自动打开浏览器
+python -m codex_memory_exporter curate --port 15831 --no-open
+
+# 批量导出所有会话
+python -m codex_memory_exporter export --output D:\work\ai-tools\exports\codex-memory
+
+# 只处理活动或归档会话
+python -m codex_memory_exporter export --scope active
+python -m codex_memory_exporter export --scope archived
+
+# 显式包含工具摘要或原始 JSONL
+python -m codex_memory_exporter export --include-tools
+python -m codex_memory_exporter export --include-raw
 ```
 
-`selection.json` 记录源会话 ID、源文件路径和已选轮次 ID，便于复查和重建选择；因此导出目录仍应被视为敏感数据。
+`--no-redact` 会关闭默认脱敏，只应在完全可信的私有环境使用。
+
+## Safety
+
+- 默认只处理 `user` 与 `assistant` 消息
+- 默认跳过 developer/system 指令、推理轨迹、工具参数和工具输出
+- 常见 API key、token、JWT、AWS key 与 PEM 私钥会被脱敏
+- 工作台只允许 loopback 监听，拒绝跨源导出并禁止第三方 iframe 嵌入
+- 不写入 `state_5.sqlite`、`session_index.jsonl` 或 rollout JSONL
+- 原始导出必须通过 `--include-raw` 显式开启，并应只保存在可信位置
+
+导出包仍可能包含项目路径、代码和业务上下文，应作为敏感文件管理。
 
 ## Codex Plugin
 
-仓库内的 `plugins/codex-session-curator` 提供 Codex skill，用于启动同一个本地工作台。仓库 marketplace 位于 `.agents/plugins/marketplace.json`，可通过以下命令注册：
+仓库内的 [codex-session-curator plugin](../../plugins/codex-session-curator) 可以从 Codex 启动同一个工作台：
 
 ```powershell
 codex plugin marketplace add D:\work\ai-tools
 ```
 
-当前 Codex 插件接口不提供内置压缩流程的拦截点，因此插件不会在 Codex 的“压缩会话”界面中增加复选框。它提供的是独立、可审计的选择与交接流程。
+当前 Codex 插件接口不提供内置压缩流程的拦截点，因此插件不会在 Codex 自带的“压缩会话”界面中增加复选框。它提供的是独立、可审计的选择与交接流程。
 
 ## Development
 
 ```powershell
 cd D:\work\ai-tools\projects\codex-memory-exporter
+$env:PYTHONPATH = "src"
 python -m unittest discover -s tests
 ```
 
 项目规划见 [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md)。
-
