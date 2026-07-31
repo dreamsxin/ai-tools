@@ -43,6 +43,30 @@ class ContextHubRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/projects":
             self.send_json({"projects": self.server.service.store.projects()})
             return
+        if path == "/api/sessions":
+            include_hidden = first_query(query, "include_hidden", "") in {"1", "true", "yes"}
+            sessions = self.server.service.store.sessions(
+                project=first_query(query, "project", ""),
+                include_hidden=include_hidden,
+            )
+            self.send_json({"sessions": sessions, "count": len(sessions)})
+            return
+        if path == "/api/repair/status":
+            self.send_json(self.server.service.repair_status())
+            return
+        if path.startswith("/api/sessions/") and path.endswith("/items"):
+            session_id = unquote(path.removeprefix("/api/sessions/").removesuffix("/items").strip("/"))
+            try:
+                items = self.server.service.store.session_items(
+                    session_id,
+                    project=first_query(query, "project", ""),
+                    include_hidden=True,
+                )
+            except ValueError as exc:
+                self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+            self.send_json({"items": items, "count": len(items)})
+            return
         if path == "/api/search":
             try:
                 limit = int(first_query(query, "limit", "100"))
@@ -51,12 +75,15 @@ class ContextHubRequestHandler(BaseHTTPRequestHandler):
                 return
             source_value = first_query(query, "source", "")
             sources = [value for value in source_value.split(",") if value]
+            include_hidden = first_query(query, "include_hidden", "") in {"1", "true", "yes"}
             try:
                 results = self.server.service.store.search(
                     query=first_query(query, "q", ""),
                     project=first_query(query, "project", ""),
                     source_types=sources,
                     limit=limit,
+                    include_hidden=include_hidden,
+                    session_id=first_query(query, "session", ""),
                 )
             except Exception as exc:
                 self.send_json({"error": f"search failed: {exc}"}, HTTPStatus.BAD_REQUEST)
@@ -75,7 +102,13 @@ class ContextHubRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlsplit(self.path).path
-        if path not in {"/api/bundles", "/api/index"}:
+        if path not in {
+            "/api/bundles",
+            "/api/index",
+            "/api/items/hide",
+            "/api/items/restore",
+            "/api/sessions/rebuild",
+        }:
             self.send_json({"error": "not found"}, HTTPStatus.NOT_FOUND)
             return
         if not self.has_trusted_origin():
@@ -85,6 +118,12 @@ class ContextHubRequestHandler(BaseHTTPRequestHandler):
             payload = self.read_json_body()
             if path == "/api/index":
                 result = self.server.service.refresh()
+            elif path == "/api/items/hide":
+                result = self.server.service.hide_items(payload)
+            elif path == "/api/items/restore":
+                result = self.server.service.restore_items(payload)
+            elif path == "/api/sessions/rebuild":
+                result = self.server.service.rebuild_codex_session(payload)
             else:
                 result = self.server.service.create_bundle(payload)
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RuntimeError) as exc:

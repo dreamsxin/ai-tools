@@ -77,6 +77,13 @@ class ContextStore:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS hidden_items (
+                    item_id TEXT PRIMARY KEY,
+                    hidden_at TEXT NOT NULL,
+                    reason TEXT NOT NULL DEFAULT '',
+                    FOREIGN KEY(item_id) REFERENCES items(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_hidden_items_hidden_at ON hidden_items(hidden_at DESC);
                 """
             )
 
@@ -172,13 +179,21 @@ class ContextStore:
         project: str = "",
         source_types: list[str] | None = None,
         limit: int = 100,
+        include_hidden: bool = False,
+        session_id: str = "",
     ) -> list[dict[str, Any]]:
         limit = max(1, min(limit, 500))
         params: list[Any] = []
         filters: list[str] = []
+        if not include_hidden:
+            filters.append("h.item_id IS NULL")
         if project:
             filters.append("i.project_key = ?")
             params.append(project)
+        if session_id:
+            filters.append("i.source_type = 'codex'")
+            filters.append("json_extract(i.metadata_json, '$.session_id') = ?")
+            params.append(session_id)
         clean_sources = [value for value in source_types or [] if value in {"codex", "qoder", "document"}]
         if clean_sources:
             placeholders = ",".join("?" for _ in clean_sources)
@@ -191,9 +206,11 @@ class ContextStore:
                 expression = fts_expression(query)
                 sql = f"""
                     SELECT i.*, snippet(items_fts, 2, '<mark>', '</mark>', ' ... ', 24) AS snippet,
-                           bm25(items_fts, 2.0, 1.0, 0.5, 0.25) AS rank
+                           bm25(items_fts, 2.0, 1.0, 0.5, 0.25) AS rank,
+                           h.hidden_at AS hidden_at, h.reason AS hidden_reason
                     FROM items_fts
                     JOIN items i ON i.id = items_fts.id
+                    LEFT JOIN hidden_items h ON h.item_id = i.id
                     WHERE items_fts MATCH ?{where}
                     ORDER BY rank, i.updated_at DESC
                     LIMIT ?
@@ -201,8 +218,10 @@ class ContextStore:
                 rows = connection.execute(sql, [expression, *params, limit]).fetchall()
             else:
                 sql = f"""
-                    SELECT i.*, substr(i.body, 1, 280) AS snippet, 0 AS rank
+                    SELECT i.*, substr(i.body, 1, 280) AS snippet, 0 AS rank,
+                           h.hidden_at AS hidden_at, h.reason AS hidden_reason
                     FROM items i
+                    LEFT JOIN hidden_items h ON h.item_id = i.id
                     WHERE 1=1{where}
                     ORDER BY i.updated_at DESC
                     LIMIT ?
@@ -212,7 +231,15 @@ class ContextStore:
 
     def get_item(self, item_id: str) -> dict[str, Any] | None:
         with self.connection() as connection:
-            row = connection.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+            row = connection.execute(
+                """
+                SELECT i.*, h.hidden_at AS hidden_at, h.reason AS hidden_reason
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE i.id = ?
+                """,
+                (item_id,),
+            ).fetchone()
         return row_to_dict(row, include_body=True) if row else None
 
     def get_items(self, item_ids: list[str]) -> list[dict[str, Any]]:
@@ -221,11 +248,52 @@ class ContextStore:
         placeholders = ",".join("?" for _ in item_ids)
         with self.connection() as connection:
             rows = connection.execute(
-                f"SELECT * FROM items WHERE id IN ({placeholders})",
+                f"""
+                SELECT i.*, h.hidden_at AS hidden_at, h.reason AS hidden_reason
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE i.id IN ({placeholders})
+                """,
                 item_ids,
             ).fetchall()
         by_id = {row["id"]: row_to_dict(row, include_body=True) for row in rows}
         return [by_id[item_id] for item_id in item_ids if item_id in by_id]
+
+    def hide_items(self, item_ids: list[str], reason: str = "manual") -> dict[str, Any]:
+        ids = list(dict.fromkeys(item_ids))
+        if not ids:
+            raise ValueError("select at least one context item")
+        placeholders = ",".join("?" for _ in ids)
+        hidden_at = datetime.now(timezone.utc).isoformat()
+        with self.connection() as connection:
+            rows = connection.execute(f"SELECT id FROM items WHERE id IN ({placeholders})", ids).fetchall()
+            found = {row["id"] for row in rows}
+            missing = sorted(set(ids) - found)
+            if missing:
+                raise ValueError(f"unknown item IDs: {', '.join(missing[:5])}")
+            connection.executemany(
+                """
+                INSERT INTO hidden_items(item_id, hidden_at, reason)
+                VALUES (?, ?, ?)
+                ON CONFLICT(item_id) DO UPDATE SET
+                    hidden_at=excluded.hidden_at,
+                    reason=excluded.reason
+                """,
+                ((item_id, hidden_at, reason[:200]) for item_id in ids),
+            )
+        return {"hidden_count": len(ids), "hidden_at": hidden_at}
+
+    def restore_items(self, item_ids: list[str]) -> dict[str, Any]:
+        ids = list(dict.fromkeys(item_ids))
+        if not ids:
+            raise ValueError("select at least one context item")
+        placeholders = ",".join("?" for _ in ids)
+        with self.connection() as connection:
+            rows = connection.execute(f"SELECT item_id FROM hidden_items WHERE item_id IN ({placeholders})", ids).fetchall()
+            restored_ids = [row["item_id"] for row in rows]
+            if restored_ids:
+                connection.executemany("DELETE FROM hidden_items WHERE item_id = ?", ((item_id,) for item_id in restored_ids))
+        return {"restored_count": len(restored_ids)}
 
     def projects(self) -> list[dict[str, Any]]:
         with self.connection() as connection:
@@ -234,7 +302,9 @@ class ContextStore:
                 SELECT project_key, project_name, project_root, source_type,
                        COUNT(*) AS item_count, SUM(token_estimate) AS token_estimate,
                        MAX(updated_at) AS updated_at
-                FROM items
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE h.item_id IS NULL
                 GROUP BY project_key, project_name, project_root, source_type
                 ORDER BY project_name COLLATE NOCASE
                 """
@@ -260,14 +330,128 @@ class ContextStore:
                 project["updated_at"] = row["updated_at"]
         return sorted(projects.values(), key=lambda item: (-item["item_count"], item["name"].lower()))
 
+    def sessions(self, project: str = "", include_hidden: bool = False) -> list[dict[str, Any]]:
+        params: list[Any] = []
+        project_filter = ""
+        if project:
+            project_filter = " AND i.project_key = ?"
+            params.append(project)
+        with self.connection() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT i.project_key, i.project_name, i.project_root, i.title, i.updated_at,
+                       i.metadata_json, i.token_estimate, h.hidden_at AS hidden_at
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE i.source_type = 'codex'{project_filter}
+                ORDER BY i.project_name COLLATE NOCASE, i.updated_at DESC
+                """,
+                params,
+            ).fetchall()
+
+        sessions: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in rows:
+            metadata = json.loads(row["metadata_json"])
+            session_id = str(metadata.get("session_id") or "").strip()
+            if not session_id:
+                continue
+            key = (row["project_key"], session_id)
+            try:
+                turn_index = int(metadata.get("turn_index") or 0)
+            except (TypeError, ValueError):
+                turn_index = 0
+            session = sessions.setdefault(
+                key,
+                {
+                    "id": session_id,
+                    "project_key": row["project_key"],
+                    "project_name": row["project_name"],
+                    "project_root": row["project_root"],
+                    "title": row["title"],
+                    "scope": str(metadata.get("scope") or "active"),
+                    "cwd": str(metadata.get("cwd") or row["project_root"]),
+                    "turn_count": 0,
+                    "total_turn_count": 0,
+                    "hidden_count": 0,
+                    "token_estimate": 0,
+                    "total_token_estimate": 0,
+                    "started_at": row["updated_at"],
+                    "updated_at": row["updated_at"],
+                    "_first_turn_index": turn_index or 1_000_000,
+                },
+            )
+            hidden = bool(row["hidden_at"])
+            session["total_turn_count"] += 1
+            session["total_token_estimate"] += row["token_estimate"] or 0
+            if hidden:
+                session["hidden_count"] += 1
+            else:
+                session["turn_count"] += 1
+                session["token_estimate"] += row["token_estimate"] or 0
+            if turn_index and turn_index < session["_first_turn_index"]:
+                session["_first_turn_index"] = turn_index
+                session["title"] = row["title"]
+            if row["updated_at"] < session["started_at"]:
+                session["started_at"] = row["updated_at"]
+            if row["updated_at"] > session["updated_at"]:
+                session["updated_at"] = row["updated_at"]
+
+        result = []
+        for session in sessions.values():
+            session.pop("_first_turn_index", None)
+            if include_hidden or session["turn_count"]:
+                result.append(session)
+        return sorted(result, key=lambda item: item["updated_at"], reverse=True)
+
+    def session_items(
+        self,
+        session_id: str,
+        project: str = "",
+        include_hidden: bool = True,
+    ) -> list[dict[str, Any]]:
+        session_id = session_id.strip()
+        if not session_id:
+            raise ValueError("session_id is required")
+        params: list[Any] = [session_id]
+        filters = ["i.source_type = 'codex'", "json_extract(i.metadata_json, '$.session_id') = ?"]
+        if project:
+            filters.append("i.project_key = ?")
+            params.append(project)
+        if not include_hidden:
+            filters.append("h.item_id IS NULL")
+        with self.connection() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT i.*, h.hidden_at AS hidden_at, h.reason AS hidden_reason
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE {' AND '.join(filters)}
+                ORDER BY CAST(json_extract(i.metadata_json, '$.turn_index') AS INTEGER), i.updated_at
+                """,
+                params,
+            ).fetchall()
+        return [row_to_dict(row, include_body=True) for row in rows]
+
     def status(self) -> dict[str, Any]:
         with self.connection() as connection:
             totals = connection.execute(
-                "SELECT COUNT(*) AS item_count, COALESCE(SUM(token_estimate), 0) AS token_estimate FROM items"
+                """
+                SELECT COUNT(*) AS item_count, COALESCE(SUM(token_estimate), 0) AS token_estimate
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE h.item_id IS NULL
+                """
             ).fetchone()
             source_rows = connection.execute(
-                "SELECT source_type, COUNT(*) AS count FROM items GROUP BY source_type"
+                """
+                SELECT source_type, COUNT(*) AS count
+                FROM items i
+                LEFT JOIN hidden_items h ON h.item_id = i.id
+                WHERE h.item_id IS NULL
+                GROUP BY source_type
+                """
             ).fetchall()
+            hidden_total = connection.execute("SELECT COUNT(*) AS count FROM hidden_items").fetchone()
             metadata_rows = connection.execute("SELECT key, value FROM metadata").fetchall()
         metadata = {row["key"]: json.loads(row["value"]) for row in metadata_rows}
         return {
@@ -275,6 +459,8 @@ class ContextStore:
             "item_count": totals["item_count"],
             "token_estimate": totals["token_estimate"],
             "project_count": len(self.projects()),
+            "session_count": len(self.sessions()),
+            "hidden_count": hidden_total["count"],
             "sources": {row["source_type"]: row["count"] for row in source_rows},
             **metadata,
         }
@@ -304,6 +490,12 @@ def row_to_dict(row: sqlite3.Row, include_body: bool) -> dict[str, Any]:
     }
     if "snippet" in row.keys():
         result["snippet"] = row["snippet"]
+    if "hidden_at" in row.keys():
+        result["hidden"] = bool(row["hidden_at"])
+        result["hidden_at"] = row["hidden_at"]
+        result["hidden_reason"] = row["hidden_reason"] or ""
+    else:
+        result["hidden"] = False
     if include_body:
         result["body"] = row["body"]
     return result

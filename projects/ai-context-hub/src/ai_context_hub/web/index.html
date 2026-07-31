@@ -23,7 +23,7 @@
     </header>
 
     <nav class="mobile-tabs" aria-label="工作台视图">
-      <button class="mobile-tab" data-pane="projects" type="button">项目</button>
+      <button class="mobile-tab" data-pane="projects" type="button">项目/会话</button>
       <button class="mobile-tab is-active" data-pane="results" type="button">搜索</button>
       <button class="mobile-tab" data-pane="bundle" type="button">上下文包</button>
     </nav>
@@ -38,6 +38,19 @@
           <span id="project-count" class="count">0</span>
         </div>
         <div id="project-list" class="project-list" aria-live="polite"></div>
+
+        <section class="session-panel" aria-labelledby="session-heading">
+          <div class="session-heading">
+            <div>
+              <span class="section-label">SESSIONS</span>
+              <h3 id="session-heading">Codex 会话</h3>
+            </div>
+            <span id="session-count" class="count">0</span>
+          </div>
+          <div id="session-list" class="session-list" aria-live="polite">
+            <div class="session-placeholder">选择项目后查看会话</div>
+          </div>
+        </section>
 
         <fieldset class="source-filter">
           <legend>来源</legend>
@@ -58,6 +71,12 @@
             <span class="source-dot is-codex"></span>
             <span>Codex turns</span>
             <output id="codex-count">0</output>
+          </label>
+          <label class="hidden-filter">
+            <input id="include-hidden" type="checkbox">
+            <span class="source-dot is-hidden"></span>
+            <span>显示已删除</span>
+            <output id="hidden-count">0</output>
           </label>
         </fieldset>
       </aside>
@@ -82,11 +101,18 @@
           <div>
             <strong id="result-heading">最近上下文</strong>
             <span id="active-project-label">全部项目</span>
+            <span id="active-session-label" class="active-session-label" hidden></span>
           </div>
-          <label class="select-control">
-            <input id="select-visible" type="checkbox">
-            <span>选择当前结果</span>
-          </label>
+          <div class="results-actions">
+            <button id="open-repair" class="repair-command" type="button" disabled title="选择一个活动 Codex 会话后清理重建">
+              <span aria-hidden="true">↗</span>
+              <span>清理重建</span>
+            </button>
+            <label class="select-control">
+              <input id="select-visible" type="checkbox">
+              <span>选择当前结果</span>
+            </label>
+          </div>
         </div>
         <div id="result-list" class="result-list" aria-live="polite">
           <div class="loading-row">正在加载索引</div>
@@ -111,6 +137,22 @@
           <div class="empty-selection">尚未选择上下文</div>
         </div>
 
+        <fieldset class="mode-section">
+          <legend>压缩方式</legend>
+          <div class="segmented-control mode-control">
+            <label><input type="radio" name="mode" value="verbatim" checked><span>完整</span></label>
+            <label><input type="radio" name="mode" value="compact"><span>精简</span></label>
+          </div>
+          <label class="max-item-control">
+            <span>单条上限</span>
+            <select id="max-item-tokens" disabled>
+              <option value="1000">1K</option>
+              <option value="3000" selected>3K</option>
+              <option value="6000">6K</option>
+            </select>
+          </label>
+        </fieldset>
+
         <fieldset class="budget-section">
           <legend>Token 预算</legend>
           <div class="segmented-control">
@@ -122,6 +164,9 @@
           <div id="budget-label" class="budget-label">0 / 20K</div>
         </fieldset>
 
+        <button id="hide-selected" class="danger-action" type="button" disabled>
+          <span>隐藏所选上下文</span>
+        </button>
         <button id="export-bundle" class="primary-action" type="button" disabled>
           <span>生成上下文包</span>
           <span aria-hidden="true">→</span>
@@ -141,8 +186,77 @@
       <div id="detail-meta" class="detail-meta"></div>
       <pre id="detail-body" class="detail-body"></pre>
       <div class="dialog-actions">
+        <button id="detail-hide" class="danger-action compact" type="button">隐藏此条</button>
         <button id="detail-select" class="primary-action compact" type="button">加入上下文包</button>
       </div>
+    </dialog>
+
+    <dialog id="repair-dialog" class="repair-dialog">
+      <div class="dialog-header repair-header">
+        <div>
+          <span class="source-label is-codex">CODEX</span>
+          <h2>清理并重建任务</h2>
+          <p id="repair-session-label"></p>
+        </div>
+        <button id="close-repair" class="close-button" type="button" title="关闭" aria-label="关闭">×</button>
+      </div>
+
+      <ol class="repair-steps" aria-label="任务修复步骤">
+        <li data-step-indicator="1" class="is-active"><span>1</span><strong>保留内容</strong></li>
+        <li data-step-indicator="2"><span>2</span><strong>确认重建</strong></li>
+        <li data-step-indicator="3"><span>3</span><strong>完成</strong></li>
+      </ol>
+
+      <section id="repair-step-select" class="repair-step">
+        <div class="repair-toolbar">
+          <div><strong id="repair-kept-count">0</strong><span>保留</span><strong id="repair-removed-count">0</strong><span>移除</span></div>
+          <div>
+            <button id="repair-keep-all" class="text-command" type="button">全部保留</button>
+            <button id="repair-keep-recent" class="text-command" type="button">仅最近 10 轮</button>
+          </div>
+        </div>
+        <div id="repair-turn-list" class="repair-turn-list" aria-live="polite"></div>
+        <div class="repair-actions">
+          <button class="secondary-action" data-repair-cancel type="button">取消</button>
+          <button id="repair-next" class="primary-action compact" type="button">下一步</button>
+        </div>
+      </section>
+
+      <section id="repair-step-confirm" class="repair-step" hidden>
+        <div class="repair-confirm-body">
+          <label class="repair-title-field">
+            <span>新任务标题</span>
+            <input id="repair-title" type="text" maxlength="120" autocomplete="off">
+          </label>
+          <dl class="repair-impact">
+            <div><dt>新任务</dt><dd id="repair-confirm-kept">写入 0 轮可见上下文</dd></div>
+            <div><dt>旧任务</dt><dd>新任务验证成功后归档</dd></div>
+            <div><dt>失败处理</dt><dd>保留旧任务并归档不完整的新任务</dd></div>
+          </dl>
+          <div id="repair-error" class="repair-error" hidden></div>
+        </div>
+        <div class="repair-actions">
+          <button id="repair-back" class="secondary-action" type="button">返回选择</button>
+          <button id="repair-submit" class="primary-action compact" type="button">创建新任务并归档旧任务</button>
+        </div>
+      </section>
+
+      <section id="repair-step-complete" class="repair-step" hidden>
+        <div class="repair-complete">
+          <span class="repair-complete-mark" aria-hidden="true">✓</span>
+          <h3>新任务已创建</h3>
+          <p id="repair-result-summary"></p>
+          <div class="resume-command">
+            <code id="repair-resume-command"></code>
+            <button id="copy-resume-command" type="button" title="复制命令">复制</button>
+          </div>
+          <small id="repair-refresh-warning" hidden></small>
+        </div>
+        <div class="repair-actions">
+          <button id="repair-close-complete" class="secondary-action" type="button">关闭</button>
+          <button id="repair-view-new" class="primary-action compact" type="button">查看新任务</button>
+        </div>
+      </section>
     </dialog>
 
     <script src="/app.js"></script>

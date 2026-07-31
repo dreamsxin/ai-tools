@@ -33,6 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser = subcommands.add_parser("search", help="Search indexed context.")
     search_parser.add_argument("query", nargs="?", default="")
     search_parser.add_argument("--project", default="", help="Filter by project key.")
+    search_parser.add_argument("--session", default="", help="Filter Codex turns by session ID.")
     search_parser.add_argument(
         "--source",
         action="append",
@@ -40,7 +41,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
     )
     search_parser.add_argument("--limit", type=int, default=30)
+    search_parser.add_argument("--include-hidden", action="store_true", help="Include locally hidden context items.")
     search_parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+
+    hide_parser = subcommands.add_parser("hide", help="Hide context item IDs from search and bundles.")
+    hide_parser.add_argument("--id", action="append", required=True, help="Context item ID. Repeatable.")
+    hide_parser.add_argument("--reason", default="manual prune")
+
+    restore_parser = subcommands.add_parser("restore", help="Restore previously hidden context item IDs.")
+    restore_parser.add_argument("--id", action="append", required=True, help="Context item ID. Repeatable.")
 
     bundle_parser = subcommands.add_parser("bundle", help="Build a bundle from item IDs or a search.")
     bundle_parser.add_argument("--id", action="append", default=[], help="Context item ID. Repeatable.")
@@ -56,6 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     bundle_parser.add_argument("--token-budget", type=int, default=20000)
     bundle_parser.add_argument("--name", default="", help="Bundle project name.")
     bundle_parser.add_argument("--output", type=Path, default=None, help="Parent export directory.")
+    bundle_parser.add_argument("--mode", choices=["verbatim", "compact"], default="verbatim")
+    bundle_parser.add_argument("--max-item-tokens", type=int, default=3000)
 
     serve_parser = subcommands.add_parser("serve", help="Start the local Context Hub workbench.")
     serve_parser.add_argument("--host", choices=["127.0.0.1", "localhost"], default="127.0.0.1")
@@ -91,15 +102,31 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{project['key']}\t{project['item_count']} items\t{sources}")
         return 0
     if args.command == "search":
-        results = store.search(args.query, args.project, args.source, args.limit)
+        results = store.search(
+            args.query,
+            args.project,
+            args.source,
+            args.limit,
+            include_hidden=args.include_hidden,
+            session_id=args.session,
+        )
         if args.json:
             print(json.dumps(results, ensure_ascii=False, indent=2))
         else:
             for item in results:
+                hidden = "\thidden" if item.get("hidden") else ""
                 print(
                     f"{item['id']}\t{item['source_type']}\t{item['project_key']}\t"
-                    f"{item['token_estimate']} tokens\t{item['title']}"
+                    f"{item['token_estimate']} tokens{hidden}\t{item['title']}"
                 )
+        return 0
+    if args.command == "hide":
+        result = service.hide_items({"ids": args.id, "reason": args.reason})
+        print(f"Hidden: {result['hidden_count']}")
+        return 0
+    if args.command == "restore":
+        result = service.restore_items({"ids": args.id})
+        print(f"Restored: {result['restored_count']}")
         return 0
     if args.command == "bundle":
         ids = args.id
@@ -113,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
                 "ids": ids,
                 "token_budget": args.token_budget,
                 "project_name": args.name or None,
+                "mode": args.mode,
+                "max_item_tokens": args.max_item_tokens,
             }
         )
         print(f"Included: {result['included_count']} / {result['selected_count']}")

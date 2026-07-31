@@ -10,7 +10,9 @@ from .models import estimate_tokens
 
 
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+ROLE_HEADING_RE = re.compile(r"^\*\*(User|Assistant)\*\*\s*$", re.MULTILINE)
 SOURCE_PRIORITY = {"qoder": 0, "document": 1, "codex": 2}
+VALID_MODES = {"verbatim", "compact"}
 
 
 def default_output_root() -> Path:
@@ -22,11 +24,17 @@ def export_bundle(
     output_root: Path | None = None,
     token_budget: int = 20000,
     project_name: str = "Selected context",
+    mode: str = "verbatim",
+    max_item_tokens: int = 3000,
 ) -> dict[str, Any]:
     if not items:
         raise ValueError("select at least one context item")
     if token_budget < 1000 or token_budget > 500000:
         raise ValueError("token budget must be between 1000 and 500000")
+    if mode not in VALID_MODES:
+        raise ValueError("mode must be 'verbatim' or 'compact'")
+    if max_item_tokens < 250 or max_item_tokens > 50000:
+        raise ValueError("max_item_tokens must be between 250 and 50000")
 
     output_parent = (output_root or default_output_root()).expanduser().resolve()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
@@ -38,10 +46,10 @@ def export_bundle(
         enumerate(items),
         key=lambda pair: (SOURCE_PRIORITY.get(pair[1]["source_type"], 9), pair[0]),
     )
-    candidates = [item for _, item in ordered]
+    candidates = [prepare_item(item, mode, max_item_tokens) for _, item in ordered]
     included: list[dict[str, Any]] = []
     rendered_sections: list[str] = []
-    used_tokens = estimate_tokens(render_header(project_name, token_budget))
+    used_tokens = estimate_tokens(render_header(project_name, token_budget, mode=mode))
 
     for item in candidates:
         section = render_item(item)
@@ -64,12 +72,14 @@ def export_bundle(
             break
 
     generated_at = datetime.now(timezone.utc).isoformat()
-    bundle = render_header(project_name, token_budget, generated_at) + "\n\n" + "\n\n".join(rendered_sections) + "\n"
+    bundle = render_header(project_name, token_budget, generated_at, mode) + "\n\n" + "\n\n".join(rendered_sections) + "\n"
     project_context = render_project_context(project_name, included, token_budget, generated_at)
     manifest = {
         "schema_version": 1,
         "generated_at": generated_at,
         "project_name": project_name,
+        "mode": mode,
+        "max_item_tokens": max_item_tokens,
         "token_budget": token_budget,
         "token_estimate": estimate_tokens(bundle),
         "selected_count": len(items),
@@ -84,7 +94,9 @@ def export_bundle(
                 "project_key": item["project_key"],
                 "title": item["title"],
                 "updated_at": item["updated_at"],
+                "source_tokens": item.get("source_tokens", item.get("token_estimate", 0)),
                 "included_tokens": item["included_tokens"],
+                "compacted": item.get("compacted", False),
                 "truncated": item["truncated"],
             }
             for item in included
@@ -106,10 +118,91 @@ def export_bundle(
         "omitted_count": len(items) - len(included),
         "token_estimate": estimate_tokens(bundle),
         "token_budget": token_budget,
+        "mode": mode,
     }
 
 
-def render_header(project_name: str, token_budget: int, generated_at: str | None = None) -> str:
+def prepare_item(item: dict[str, Any], mode: str, max_item_tokens: int) -> dict[str, Any]:
+    prepared = dict(item)
+    prepared["source_tokens"] = item.get("token_estimate", estimate_tokens(item.get("body", "")))
+    prepared["compacted"] = False
+    if mode == "compact":
+        body, compacted = compact_body(item, max_item_tokens)
+        prepared["body"] = body
+        prepared["compacted"] = compacted
+        prepared["token_estimate"] = estimate_tokens(body)
+    return prepared
+
+
+def compact_body(item: dict[str, Any], max_item_tokens: int) -> tuple[str, bool]:
+    body = str(item.get("body") or "").strip()
+    if estimate_tokens(body) <= max_item_tokens:
+        return body, False
+    max_chars = max_item_tokens * 4
+    if item.get("source_type") == "codex":
+        compacted = compact_codex_turn(body, max_chars)
+        if len(compacted) < len(body):
+            return compacted, True
+    return clip_text(body, max_chars), True
+
+
+def compact_codex_turn(body: str, max_chars: int) -> str:
+    sections = split_role_sections(body)
+    if not sections:
+        return clip_text(body, max_chars)
+
+    user_parts = [(role, text) for role, text in sections if role == "User"]
+    assistant_parts = [(role, text) for role, text in sections if role == "Assistant"]
+    kept = user_parts + assistant_parts[-1:]
+    rendered = render_role_sections(kept)
+    if len(rendered) <= max_chars:
+        return rendered
+
+    assistant_budget = max(400, max_chars // 2)
+    user_budget = max(300, max_chars - assistant_budget - 180)
+    fitted: list[tuple[str, str]] = []
+    user_text = "\n\n".join(text for _, text in user_parts).strip()
+    if user_text:
+        fitted.append(("User", clip_text(user_text, user_budget)))
+    if assistant_parts:
+        fitted.append(("Assistant", clip_text(assistant_parts[-1][1], assistant_budget)))
+    return render_role_sections(fitted)
+
+
+def split_role_sections(body: str) -> list[tuple[str, str]]:
+    sections: list[tuple[str, str]] = []
+    current_role = ""
+    current_lines: list[str] = []
+    for line in body.splitlines():
+        match = ROLE_HEADING_RE.match(line.strip())
+        if match:
+            if current_role and any(value.strip() for value in current_lines):
+                sections.append((current_role, "\n".join(current_lines).strip()))
+            current_role = match.group(1)
+            current_lines = []
+        elif current_role:
+            current_lines.append(line)
+    if current_role and any(value.strip() for value in current_lines):
+        sections.append((current_role, "\n".join(current_lines).strip()))
+    return sections
+
+
+def render_role_sections(sections: list[tuple[str, str]]) -> str:
+    parts: list[str] = []
+    for role, text in sections:
+        parts.extend([f"**{role}**", "", text.strip(), ""])
+    return "\n".join(parts).strip()
+
+
+def clip_text(text: str, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    clipped = text[: max(1, max_chars - 120)].rstrip()
+    omitted = len(text) - len(clipped)
+    return f"{clipped}\n\n[Compacted by AI Context Hub: omitted {omitted} characters]"
+
+
+def render_header(project_name: str, token_budget: int, generated_at: str | None = None, mode: str = "verbatim") -> str:
     generated_at = generated_at or datetime.now(timezone.utc).isoformat()
     return "\n".join(
         [
@@ -123,6 +216,7 @@ def render_header(project_name: str, token_budget: int, generated_at: str | None
             "",
             f"- Generated: `{generated_at}`",
             f"- Token budget: `{token_budget}`",
+            f"- Mode: `{mode}`",
             "- Ordering: `Qoder memories, repository documents, Codex turns`",
             "- Provenance: `Every section includes its Context Hub item ID and source reference`",
         ]
