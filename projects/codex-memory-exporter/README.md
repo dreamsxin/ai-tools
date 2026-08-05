@@ -6,7 +6,7 @@
   <img src="../../docs/images/codex-session-curator/workbench-overview.png" alt="Codex Session Curator 桌面工作台总览" width="100%">
 </p>
 
-无需上传数据库，也无需修改 Codex 内部状态。工具直接读取本地 rollout，在浏览器中按会话和对话轮次选择内容，最后生成 Markdown 与可审计的 JSON 清单。
+无需上传数据库。Curator 直接读取本地 rollout，在浏览器中按会话和对话轮次选择内容，最后生成 Markdown 与可审计的 JSON 清单；独立的 Cleaner 工作台可在明确确认后清理本地会话。
 
 ## Quick Start
 
@@ -19,6 +19,14 @@ python -m codex_memory_exporter curate
 ```
 
 命令会打开仅监听 `127.0.0.1` 的本地工作台。选择轮次、确认体积和模式后，点击“导出上下文包”。
+
+清理不再需要的会话：
+
+```powershell
+python -m codex_memory_exporter clean
+```
+
+Cleaner 按项目列出活动与归档会话，支持搜索、筛选和多选删除。提交前必须手动输入 `DELETE`；每次删除都会先在 `CODEX_HOME/session-cleaner-trash/` 下保存原 rollout、`state_5.sqlite` 快照、`session_index.jsonl` 快照和操作清单。
 
 ## Why Curate
 
@@ -58,6 +66,8 @@ python -m codex_memory_exporter curate
 | Compact export | 移除已知环境块，只保留每轮最后一条助手回复，并支持长度上限。 |
 | Audit trail | 生成 `selection.json`，记录源会话、源路径和稳定轮次 ID。 |
 | Batch export | 仍支持将全部会话导出为 index、单会话 Markdown 和 copy-paste bundle。 |
+| Session cleanup | 按项目查看会话，多选后从 rollout、线程数据库和会话索引中一致性移除。 |
+| Cleanup backup | 每次清理生成独立备份，保留原文件、数据库/索引快照和 manifest。 |
 
 ## Export Modes
 
@@ -105,6 +115,12 @@ python -m codex_memory_exporter curate --limit 50
 # 固定本地端口，不自动打开浏览器
 python -m codex_memory_exporter curate --port 15831 --no-open
 
+# 打开按项目分组的会话清理器
+python -m codex_memory_exporter clean
+
+# 固定清理器端口，不自动打开浏览器
+python -m codex_memory_exporter clean --port 15832 --no-open
+
 # 批量导出所有会话
 python -m codex_memory_exporter export --output D:\work\ai-tools\exports\codex-memory
 
@@ -125,7 +141,9 @@ python -m codex_memory_exporter export --include-raw
 - 默认跳过 developer/system 指令、推理轨迹、工具参数和工具输出
 - 常见 API key、token、JWT、AWS key 与 PEM 私钥会被脱敏
 - 工作台只允许 loopback 监听，拒绝跨源导出并禁止第三方 iframe 嵌入
-- 不写入 `state_5.sqlite`、`session_index.jsonl` 或 rollout JSONL
+- Curator 和批量导出不会写入 `state_5.sqlite`、`session_index.jsonl` 或 rollout JSONL
+- Cleaner 仅在二次确认后修改上述会话数据；当前正在运行的 task 不允许删除
+- Cleaner 不清理 `memories_1.sqlite` 中的派生长期记忆
 - 原始导出必须通过 `--include-raw` 显式开启，并应只保存在可信位置
 
 导出包仍可能包含项目路径、代码和业务上下文，应作为敏感文件管理。

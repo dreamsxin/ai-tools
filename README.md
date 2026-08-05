@@ -48,12 +48,22 @@ python -m codex_memory_exporter curate
 
 完整说明见 [Codex Session Curator & Memory Exporter](projects/codex-memory-exporter/README.md)。
 
+清理不再需要的 Codex 会话：
+
+```powershell
+cd projects\codex-memory-exporter
+$env:PYTHONPATH = "src"
+python -m codex_memory_exporter clean
+```
+
+Cleaner 按项目显示活动与归档会话，支持搜索、多选和确认删除，并在 `CODEX_HOME/session-cleaner-trash/` 中保留恢复材料。
+
 ## Projects
 
 | Project | Status | Purpose |
 | --- | --- | --- |
 | [AI Context Hub](projects/ai-context-hub/README.md) | MVP | 跨 Codex、Qoder 和仓库文档搜索、勾选并生成有预算的项目上下文包。 |
-| [Codex Session Curator](projects/codex-memory-exporter/README.md) | Available | 搜索、勾选、精简或批量导出本地 Codex 会话。 |
+| [Codex Session Curator](projects/codex-memory-exporter/README.md) | Available | 搜索、勾选、精简、批量导出或安全清理本地 Codex 会话。 |
 | [Qoder Memory Exporter](projects/qoder-memory-exporter/README.md) | Available | 把 Qoder 已提炼的 memories 导出为可复制的 Markdown 上下文包。 |
 | [API Key Proxy](projects/api-key-proxy/README.md) | Available | 管理授权 API Key 引用，转发 OpenAI 兼容流量并配置合法 HTTP 出口代理。 |
 

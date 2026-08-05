@@ -31,6 +31,7 @@
 - Codex Curator 支持搜索会话、逐轮勾选、上下文体积预估和独立导出
 - Codex Curator 支持原文与无模型依赖的确定性精简模式
 - 提供 `codex-session-curator` 本地 Codex 插件和 marketplace 入口
+- Codex Cleaner 支持按项目查看、多选和带备份清理本地会话
 
 ### Known Local Validation
 

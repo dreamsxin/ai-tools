@@ -62,6 +62,10 @@
 
 用户按 Git 项目聚合 Codex 对话、Qoder memories 和仓库文档，搜索历史决策、命令、路径和任务经验，查看原始证据后生成有预算的统一上下文包。
 
+9. Codex 会话清理
+
+用户按项目查看活动与归档会话，搜索并多选不再需要的会话，确认后从本地 rollout、线程数据库和会话索引中移除，同时保留独立恢复材料。
+
 ## Functional Requirements
 
 ### Shared Requirements
@@ -113,6 +117,17 @@
 - `selection.json` 必须记录源会话、源路径和稳定轮次 ID，便于审计与复现
 - 提供仓库内 Codex 插件 skill 来启动工作台，但不声称修改或拦截 Codex 内置压缩 UI
 
+### Codex Cleaner Requirements
+
+- 提供 `clean` 命令启动独立本地工作台，仅允许监听 loopback 地址
+- 按项目分组展示会话，并支持标题、项目路径、task ID、活动和归档范围筛选
+- 支持多选会话，删除前必须手动输入 `DELETE` 二次确认，API 同步校验确认字段
+- 拒绝删除启动 Cleaner 的当前 task
+- 删除前在 `CODEX_HOME/session-cleaner-trash/` 创建独立备份，包含 rollout、SQLite/索引快照和 manifest
+- 一次操作同步清理 rollout、`state_5.sqlite` 线程记录、动态工具记录、spawn edges 和 `session_index.jsonl`
+- 清理失败时回滚数据库、索引与已移动 rollout
+- 默认不删除 `memories_1.sqlite` 中的派生长期记忆
+
 ### Qoder Exporter Requirements
 
 - 自动定位 `QODER_HOME` 或 `~/.qoder`
@@ -158,7 +173,8 @@
 - 不默认导出原始 JSONL
 - 不默认导出工具输出
 - 不默认导出 Qoder transcript
-- 不写入 Codex、Qoder 或其他工具的内部数据库
+- 导出、整理和 Context Hub 不写入 Codex、Qoder 或其他工具的内部数据库
+- Cleaner 仅在用户明确选择并二次确认后写入 Codex 会话索引，且必须先完成备份
 - `--no-redact` 必须被文档标注为可信环境选项
 - 导出包应被视为敏感文件，默认位于 ignored 的 `exports/`
 - Curator 必须发送禁止缓存、禁止嵌入与限制资源来源的响应头，并拒绝非 loopback 监听和跨源导出请求

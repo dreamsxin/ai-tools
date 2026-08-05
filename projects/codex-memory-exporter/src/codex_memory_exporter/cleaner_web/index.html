@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Codex 会话清理器</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-mark" aria-hidden="true">C</div>
+      <div class="brand-copy">
+        <p class="eyebrow">LOCAL SESSION MANAGEMENT</p>
+        <h1>Codex 会话清理器</h1>
+      </div>
+      <div class="topbar-actions">
+        <span id="connection-status" class="status-pill is-loading">连接中</span>
+        <button id="reload-button" class="icon-button" type="button" title="重新加载会话列表" aria-label="重新加载会话列表">↻</button>
+      </div>
+    </header>
+
+    <section class="notice" aria-label="删除安全提示">
+      <span class="notice-icon" aria-hidden="true">!</span>
+      <div>
+        <strong>删除前会自动备份</strong>
+        <span>选中的 rollout 文件和本地索引会移入 Codex home 下的 <code>session-cleaner-trash</code>，不会直接丢弃。</span>
+      </div>
+    </section>
+
+    <main class="app-shell">
+      <aside class="projects-pane">
+        <div class="pane-heading">
+          <div>
+            <p class="section-kicker">PROJECTS</p>
+            <h2>项目</h2>
+          </div>
+          <span id="project-count" class="count-label">0</span>
+        </div>
+        <label class="search-box">
+          <span class="sr-only">搜索项目和会话</span>
+          <span aria-hidden="true">⌕</span>
+          <input id="search-input" type="search" placeholder="搜索项目、标题或路径" autocomplete="off">
+        </label>
+        <div id="project-list" class="project-list" role="listbox" aria-label="项目列表"></div>
+      </aside>
+
+      <section class="sessions-pane">
+        <div class="sessions-heading">
+          <div>
+            <p class="section-kicker">SESSIONS</p>
+            <h2 id="session-heading">全部会话</h2>
+            <p id="session-subtitle" class="muted">加载中</p>
+          </div>
+          <div class="view-controls">
+            <div class="segmented" role="group" aria-label="会话范围">
+              <button class="segment is-active" type="button" data-scope="all">全部</button>
+              <button class="segment" type="button" data-scope="active">活动</button>
+              <button class="segment" type="button" data-scope="archived">归档</button>
+            </div>
+            <button id="select-visible" class="text-button" type="button">选择当前结果</button>
+          </div>
+        </div>
+        <div class="list-toolbar">
+          <label class="check-control">
+            <input id="select-all" type="checkbox">
+            <span>全选当前结果</span>
+          </label>
+          <span id="visible-summary" class="muted"></span>
+        </div>
+        <div id="session-list" class="session-list" aria-live="polite"></div>
+        <div id="empty-state" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">⌁</div>
+          <h3>没有匹配的会话</h3>
+          <p>尝试更换项目、范围或搜索词。</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="action-bar">
+      <div class="selection-summary">
+        <span id="selection-dot" class="selection-dot" aria-hidden="true"></span>
+        <div>
+          <strong id="selected-count">未选择会话</strong>
+          <span id="selected-size" class="muted">选择后在这里查看占用空间</span>
+        </div>
+      </div>
+      <button id="delete-button" class="danger-button" type="button" disabled>
+        <span aria-hidden="true">⌫</span>
+        <span>删除选中会话</span>
+      </button>
+    </footer>
+
+    <div id="confirm-dialog" class="dialog-backdrop" hidden>
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <button class="dialog-close icon-button" type="button" data-close-dialog title="关闭确认窗口" aria-label="关闭确认窗口">×</button>
+        <div class="dialog-icon danger" aria-hidden="true">!</div>
+        <p class="section-kicker">FINAL CHECK</p>
+        <h2 id="confirm-title">确认删除这些会话？</h2>
+        <p id="confirm-copy" class="dialog-copy"></p>
+        <div id="confirm-items" class="confirm-items"></div>
+        <label class="confirm-entry">
+          <span>输入 <code>DELETE</code> 确认从 Codex 列表中移除</span>
+          <input id="confirm-input" type="text" placeholder="DELETE" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="dialog-actions">
+          <button class="secondary-button" type="button" data-close-dialog>取消</button>
+          <button id="confirm-delete" class="danger-button" type="button" disabled>确认删除</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="result-dialog" class="dialog-backdrop" hidden>
+      <section class="dialog result-dialog" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <div class="success-icon" aria-hidden="true">✓</div>
+        <p class="section-kicker">CLEANUP COMPLETE</p>
+        <h2 id="result-title">会话已移除</h2>
+        <p id="result-copy" class="dialog-copy"></p>
+        <div class="backup-path">
+          <span>备份目录</span>
+          <code id="backup-path"></code>
+        </div>
+        <button class="secondary-button full-button" type="button" data-close-dialog>返回列表</button>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

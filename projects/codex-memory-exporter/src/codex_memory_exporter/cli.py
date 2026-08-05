@@ -124,6 +124,28 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Load at most N most recently updated unique sessions.",
     )
+
+    clean_parser = subcommands.add_parser(
+        "clean",
+        help="Open a local workbench for reviewing and deleting Codex sessions.",
+    )
+    clean_parser.add_argument(
+        "--host",
+        choices=["127.0.0.1", "localhost"],
+        default="127.0.0.1",
+        help="Loopback host for the local cleaner.",
+    )
+    clean_parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Local port. Zero selects an available port automatically.",
+    )
+    clean_parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Print the cleaner URL without opening a browser.",
+    )
     return parser
 
 
@@ -157,6 +179,22 @@ def main(argv: list[str] | None = None) -> int:
         serve_curator(
             catalog,
             output_root=args.output or default_curator_output_root(),
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_open,
+        )
+        return 0
+
+    if args.command == "clean":
+        from .cleaner import load_cleaner_catalog
+        from .cleaner_server import serve_cleaner
+
+        print("Loading Codex sessions...", flush=True)
+        catalog = load_cleaner_catalog(codex_home=args.codex_home)
+        print(f"Loaded {len(catalog.sessions)} sessions", flush=True)
+        print("Deleted sessions are moved to a recoverable backup under CODEX_HOME.", flush=True)
+        serve_cleaner(
+            catalog,
             host=args.host,
             port=args.port,
             open_browser=not args.no_open,
